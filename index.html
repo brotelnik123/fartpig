@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐷 Flappy Pig — Пердящий полёт</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a2a3a, #2d4a5e);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Arial', 'Segoe UI', sans-serif;
+        }
+
+        .game-container {
+            background: #0e1a24;
+            padding: 20px 30px 30px;
+            border-radius: 40px;
+            box-shadow: 0 20px 30px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(255, 200, 100, 0.2);
+            border: 3px solid #f0c27b;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 24px;
+            box-shadow: 0 0 0 6px #5e3e1e, 0 15px 25px rgba(0, 0, 0, 0.7);
+            cursor: pointer;
+            background: #a4d8f0;
+        }
+
+        .info {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-top: 14px;
+            color: #ffe7c1;
+            text-shadow: 2px 2px 0 #3e2a0f;
+            font-weight: bold;
+            font-size: 1.1rem;
+            padding: 0 8px;
+        }
+
+        .restart-btn {
+            background: #ffb86b;
+            border: none;
+            border-radius: 40px;
+            padding: 8px 22px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            color: #2d1e0b;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #9e6b2e, 0 8px 12px black;
+            transition: all 0.07s ease;
+            letter-spacing: 1px;
+        }
+
+        .restart-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #9e6b2e, 0 5px 10px black;
+        }
+
+        .hint {
+            color: #e9d6b0;
+            font-size: 0.85rem;
+            opacity: 0.8;
+        }
+
+        .sound-toggle {
+            background: #5e8c3a;
+            border: none;
+            border-radius: 40px;
+            padding: 8px 16px;
+            font-weight: bold;
+            font-size: 1rem;
+            color: #f0f0d0;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #3a5c1e, 0 6px 10px black;
+            transition: all 0.07s ease;
+        }
+
+        .sound-toggle:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #3a5c1e, 0 4px 8px black;
+        }
+
+        .sound-toggle.muted {
+            background: #7a4a4a;
+            box-shadow: 0 4px 0 #4a2a2a, 0 6px 10px black;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        <div class="info">
+            <span>💨 Счёт: <span id="scoreDisplay">0</span></span>
+            <button class="sound-toggle" id="soundToggle" title="Вкл/выкл все звуки">🔊</button>
+            <button class="restart-btn" id="restartBtn">ЗАНОВО</button>
+            <span class="hint">🖱️ клик / ␣ пробел</span>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ----- КАНВАС И КОНТЕКСТ -----
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const scoreSpan = document.getElementById('scoreDisplay');
+
+            // ----- ФОНОВОЕ ФОТО -----
+            const bgImage = new Image();
+            let bgLoaded = false;
+            let bgFailed = false;
+            bgImage.crossOrigin = 'anonymous';
+            bgImage.src = 'https://cdn.discordapp.com/attachments/1550175125486182510/1578045155930284122/photo_2023-11-26_00-59-15.jpg?ex=6b12c493&is=6b117313&hm=daeb23096d68510bd4d12e6de8ffc4404439d4a31e73c57ed3f7bf34f0522b31&';
+            bgImage.onload = () => { bgLoaded = true; };
+            bgImage.onerror = () => { bgFailed = true; };
+
+            // ----- ОБЛАКА (изображение) -----
+            const cloudImage = new Image();
+            let cloudLoaded = false;
+            let cloudFailed = false;
+            cloudImage.crossOrigin = 'anonymous';
+            cloudImage.src = 'https://cdn.discordapp.com/attachments/1550175125486182510/1577289361001676822/678876-removebg-preview.png?ex=6b12a7b0&is=6b115630&hm=9e537285f7d07545a18b80d00c173256765c5ccd754c0e7d52ae3c2a9c1df99a&';
+            cloudImage.onload = () => { cloudLoaded = true; console.log('Облака загружены'); };
+            cloudImage.onerror = () => { cloudFailed = true; console.warn('Облака не загрузились — рисую кружки'); };
+
+            // ----- ТЕКСТУРА ПРЕПЯТСТВИЙ №1 -----
+            const pipeTexture1 = new Image();
+            let pipeTex1Loaded = false;
+            let pipeTex1Failed = false;
+            pipeTexture1.crossOrigin = 'anonymous';
+            pipeTexture1.src = 'https://cdn.discordapp.com/attachments/1550175125486182510/1577306302827462718/image.png?ex=6b120eb7&is=6b10bd37&hm=2ce2dfd06a727586b9b9797ad20fdc5e9ed75c76054bdc7e87dcdc05ac11421c&';
+            pipeTexture1.onload = () => { pipeTex1Loaded = true; };
+            pipeTexture1.onerror = () => { pipeTex1Failed = true; };
+
+            // ----- ТЕКСТУРА ПРЕПЯТСТВИЙ №2 -----
+            const pipeTexture2 = new Image();
+            let pipeTex2Loaded = false;
+            let pipeTex2Failed = false;
+            pipeTexture2.crossOrigin = 'anonymous';
+            pipeTexture2.src = 'https://cdn.discordapp.com/attachments/1550175125486182510/1577335124650098698/image.png?ex=6b12298f&is=6b10d80f&hm=0deb1582c5567647320239ab4665925d8f453fe57f3bb75a0d34774ec753ecad&';
+            pipeTexture2.onload = () => { pipeTex2Loaded = true; };
+            pipeTexture2.onerror = () => { pipeTex2Failed = true; };
+
+            // ----- АУДИО (Web Audio API) -----
+            let audioCtx = null;
+            let soundEnabled = true;
+
+            let melodyTimer = null;
+            let melodyGain = null;
+            let melodyPlaying = false;
+            let melodyStep = 0;
+
+            const MELODY = [
+                { note: 523.25, dur: 0.28 },
+                { note: 587.33, dur: 0.28 },
+                { note: 659.25, dur: 0.28 },
+                { note: 783.99, dur: 0.56 },
+                { note: 659.25, dur: 0.28 },
+                { note: 587.33, dur: 0.28 },
+                { note: 523.25, dur: 0.56 },
+                { note: 440.00, dur: 0.28 },
+                { note: 523.25, dur: 0.28 },
+                { note: 659.25, dur: 0.56 },
+                { note: 587.33, dur: 0.28 },
+                { note: 523.25, dur: 0.28 },
+                { note: 440.00, dur: 0.28 },
+                { note: 392.00, dur: 0.56 },
+                { note: 440.00, dur: 0.28 },
+                { note: 523.25, dur: 0.84 }
+            ];
+
+            function initAudio() {
+                if (!audioCtx) {
+                    try {
+                        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    } catch (e) {
+                        console.warn('Web Audio API не поддерживается');
+                    }
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            }
+
+            function playMelodyNote(freq, duration) {
+                if (!audioCtx || !melodyGain) return;
+                const now = audioCtx.currentTime;
+
+                const osc = audioCtx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+
+                const osc2 = audioCtx.createOscillator();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(freq * 2, now);
+                const osc2Gain = audioCtx.createGain();
+                osc2Gain.gain.setValueAtTime(0.08, now);
+                osc2Gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+                osc2.connect(osc2Gain);
+                osc2Gain.connect(melodyGain);
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.exponentialRampToValueAtTime(0.22, now + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(melodyGain);
+
+                osc.start(now);
+                osc.stop(now + duration + 0.05);
+                osc2.start(now);
+                osc2.stop(now + duration + 0.05);
+            }
+
+            function startMelody() {
+                if (!soundEnabled || melodyPlaying) return;
+                initAudio();
+                if (!audioCtx) return;
+
+                if (!melodyGain) {
+                    melodyGain = audioCtx.createGain();
+                    melodyGain.gain.value = 0.18;
+                    melodyGain.connect(audioCtx.destination);
+                }
+
+                melodyPlaying = true;
+                melodyStep = 0;
+
+                function scheduleNext() {
+                    if (!melodyPlaying || !soundEnabled) return;
+                    const item = MELODY[melodyStep % MELODY.length];
+                    playMelodyNote(item.note, item.dur);
+                    const gap = 0.04;
+                    melodyStep++;
+                    melodyTimer = setTimeout(scheduleNext, (item.dur + gap) * 1000);
+                }
+
+                scheduleNext();
+            }
+
+            function stopMelody() {
+                melodyPlaying = false;
+                if (melodyTimer) {
+                    clearTimeout(melodyTimer);
+                    melodyTimer = null;
+                }
+            }
+
+            function playFartSound() {
+                if (!soundEnabled) return;
+                initAudio();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+
+                const osc = audioCtx.createOscillator();
+                const oscGain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+
+                const baseFreq = 70 + Math.random() * 60;
+                osc.frequency.setValueAtTime(baseFreq, now);
+
+                const vibrato = audioCtx.createOscillator();
+                const vibratoGain = audioCtx.createGain();
+                vibrato.frequency.value = 18 + Math.random() * 12;
+                vibratoGain.gain.value = 25 + Math.random() * 20;
+                vibrato.connect(vibratoGain);
+                vibratoGain.connect(osc.frequency);
+                vibrato.start(now);
+                vibrato.stop(now + 0.35);
+
+                const dur = 0.18 + Math.random() * 0.2;
+                oscGain.gain.setValueAtTime(0.0001, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.35, now + 0.02);
+                oscGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+                osc.connect(oscGain);
+                oscGain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.05);
+
+                const bufferSize = Math.floor(audioCtx.sampleRate * dur);
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    const envelope = 1 - i / bufferSize;
+                    data[i] = (Math.random() * 2 - 1) * envelope;
+                }
+
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const noiseFilter = audioCtx.createBiquadFilter();
+                noiseFilter.type = 'lowpass';
+                noiseFilter.frequency.setValueAtTime(400 + Math.random() * 300, now);
+                noiseFilter.frequency.exponentialRampToValueAtTime(120, now + dur);
+                noiseFilter.Q.value = 8 + Math.random() * 6;
+
+                const noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.12, now);
+                noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+                noise.connect(noiseFilter);
+                noiseFilter.connect(noiseGain);
+                noiseGain.connect(audioCtx.destination);
+                noise.start(now);
+                noise.stop(now + dur);
+            }
+
+            function playScoreSound() {
+                if (!soundEnabled) return;
+                initAudio();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.exponentialRampToValueAtTime(1320, now + 0.08);
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.exponentialRampToValueAtTime(0.18, now + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+
+            function playGameOverSound() {
+                if (!soundEnabled) return;
+                initAudio();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(80, now + 0.5);
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.6);
+            }
+
+            // ----- КОНСТАНТЫ ИГРЫ -----
+            const W = 400, H = 600;
+
+            const PIG_RADIUS = 20;
+            const GRAVITY = 0.11;
+            const FLAP_IMPULSE = -4.6;
+            const MAX_FALL_SPEED = 3.8;
+            const VELOCITY_SMOOTHING = 0.35;
+            const ANGLE_SMOOTHING = 0.12;
+            const PIG_EMOJI_SIZE = 46;
+
+            const PIPE_WIDTH = 56;
+            const PIPE_GAP = 190;
+            const PIPE_SPEED = 1.8;
+            const PIPE_SPAWN_INTERVAL = 130;
+            const PIPE_COLOR = '#5a8c3a';
+            const PIPE_BORDER = '#3d5e24';
+            const PIPE_CAP_COLOR = '#7aa84a';
+
+            const GROUND_HEIGHT = 70;
+            const GROUND_Y = H - GROUND_HEIGHT;
+
+            // ----- ОБЛАКА: конфигурация (движущиеся) -----
+            // startX — начальная позиция, speed — пикселей за кадр,
+            // y/w/h — геометрия, alpha — прозрачность
+            const cloudConfigs = [
+                { startX: 40,  y: 70,  w: 110, h: 55, alpha: 0.75, speed: 0.25 },
+                { startX: 260, y: 130, w: 140, h: 70, alpha: 0.65, speed: 0.18 },
+                { startX: 150, y: 210, w: 90,  h: 45, alpha: 0.5,  speed: 0.32 },
+                { startX: 20,  y: 320, w: 120, h: 60, alpha: 0.4,  speed: 0.12 },
+                { startX: 280, y: 380, w: 100, h: 50, alpha: 0.35, speed: 0.22 }
+            ];
+
+            // ----- ПЕРЕМЕННЫЕ СОСТОЯНИЯ -----
+            let pig = {
+                x: 100,
+                y: H / 2,
+                vy: 0,
+                targetVy: 0,
+                radius: PIG_RADIUS,
+                angle: 0
+            };
+
+            let pipes = [];
+            let frameCounter = 0;
+            let score = 0;
+            let gameActive = false;
+            let gameOverFlag = false;
+
+            let fartParticles = [];
+            let fartClouds = [];
+            let fartFlash = 0;
+
+            // ----- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ -----
+            function resetGame() {
+                pig.y = H / 2;
+                pig.vy = 0;
+                pig.targetVy = 0;
+                pig.angle = 0;
+                pipes = [];
+                frameCounter = 0;
+                score = 0;
+                scoreSpan.textContent = '0';
+                gameActive = true;
+                gameOverFlag = false;
+                fartParticles = [];
+                fartClouds = [];
+                fartFlash = 0;
+            }
+
+            function flap() {
+                if (!gameActive) {
+                    resetGame();
+                    return;
+                }
+                pig.targetVy = FLAP_IMPULSE;
+                playFartSound();
+
+                fartFlash = 1.0;
+
+                for (let i = 0; i < 18; i++) {
+                    const spreadAngle = (Math.random() - 0.5) * 1.6;
+                    const speed = 1.5 + Math.random() * 4.0;
+                    fartParticles.push({
+                        x: pig.x - pig.radius * 0.4 + (Math.random() - 0.5) * 22,
+                        y: pig.y + pig.radius * 0.4 + (Math.random() - 0.5) * 16,
+                        vx: -speed * Math.cos(spreadAngle),
+                        vy: speed * Math.sin(spreadAngle) * 0.9 + (Math.random() - 0.5) * 1.5,
+                        life: 1.0,
+                        size: 5 + Math.random() * 14,
+                        color: `rgba(${160 + Math.random() * 80}, ${130 + Math.random() * 70}, ${40 + Math.random() * 50}, 0.9)`
+                    });
+                }
+
+                for (let i = 0; i < 5; i++) {
+                    fartClouds.push({
+                        x: pig.x - pig.radius * 0.7 + (Math.random() - 0.5) * 20,
+                        y: pig.y + pig.radius * 0.2 + (Math.random() - 0.5) * 24,
+                        vx: -1.2 - Math.random() * 2.0,
+                        vy: (Math.random() - 0.5) * 1.6,
+                        life: 1.0,
+                        maxLife: 1.0,
+                        size: 16 + Math.random() * 18,
+                        rotation: Math.random() * Math.PI * 2,
+                        rotSpeed: (Math.random() - 0.5) * 0.05
+                    });
+                }
+            }
+
+            function update() {
+                if (!gameActive) {
+                    updateFartParticles();
+                    return;
+                }
+
+                pig.targetVy += GRAVITY;
+                if (pig.targetVy > MAX_FALL_SPEED) pig.targetVy = MAX_FALL_SPEED;
+
+                pig.vy += (pig.targetVy - pig.vy) * VELOCITY_SMOOTHING;
+                pig.y += pig.vy;
+
+                const targetAngle = Math.max(-0.5, Math.min(0.9, pig.vy * 0.12));
+                pig.angle += (targetAngle - pig.angle) * ANGLE_SMOOTHING;
+
+                if (pig.y - pig.radius < 0) {
+                    pig.y = pig.radius;
+                    pig.vy = 0;
+                    pig.targetVy = 0;
+                }
+
+                if (pig.y + pig.radius >= GROUND_Y) {
+                    pig.y = GROUND_Y - pig.radius;
+                    gameActive = false;
+                    gameOverFlag = true;
+                    playGameOverSound();
+                }
+
+                frameCounter++;
+                if (frameCounter % PIPE_SPAWN_INTERVAL === 0) {
+                    const minTop = 60;
+                    const maxTop = GROUND_Y - PIPE_GAP - 40;
+                    const topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+                    const textureType = Math.random() < 0.5 ? 0 : 1;
+                    pipes.push({ x: W, topHeight: topHeight, passed: false, textureType: textureType });
+                }
+
+                for (let i = pipes.length - 1; i >= 0; i--) {
+                    const p = pipes[i];
+                    p.x -= PIPE_SPEED;
+
+                    if (gameActive) {
+                        const topPipeRect = { x: p.x, y: 0, w: PIPE_WIDTH, h: p.topHeight };
+                        const bottomPipeRect = {
+                            x: p.x,
+                            y: p.topHeight + PIPE_GAP,
+                            w: PIPE_WIDTH,
+                            h: GROUND_Y - (p.topHeight + PIPE_GAP)
+                        };
+
+                        function circleIntersectsRect(cx, cy, r, rect) {
+                            const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+                            const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+                            const dx = cx - closestX;
+                            const dy = cy - closestY;
+                            return (dx * dx + dy * dy) < r * r;
+                        }
+
+                        if (circleIntersectsRect(pig.x, pig.y, pig.radius, topPipeRect) ||
+                            circleIntersectsRect(pig.x, pig.y, pig.radius, bottomPipeRect)) {
+                            gameActive = false;
+                            gameOverFlag = true;
+                            playGameOverSound();
+                        }
+                    }
+
+                    if (!p.passed && p.x + PIPE_WIDTH < pig.x && gameActive) {
+                        p.passed = true;
+                        score++;
+                        scoreSpan.textContent = score;
+                        playScoreSound();
+                    }
+
+                    if (p.x + PIPE_WIDTH < 0) {
+                        pipes.splice(i, 1);
+                    }
+                }
+
+                updateFartParticles();
+
+                if (pig.y + pig.radius > H) {
+                    pig.y = H - pig.radius;
+                    gameActive = false;
+                    gameOverFlag = true;
+                    playGameOverSound();
+                }
+            }
+
+            function updateFartParticles() {
+                for (let i = fartParticles.length - 1; i >= 0; i--) {
+                    const p = fartParticles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.06;
+                    p.vx *= 0.97;
+                    p.life -= 0.015;
+                    p.size *= 0.995;
+                    if (p.life <= 0.02 || p.x < -30 || p.y > H + 30) {
+                        fartParticles.splice(i, 1);
+                    }
+                }
+
+                for (let i = fartClouds.length - 1; i >= 0; i--) {
+                    const c = fartClouds[i];
+                    c.x += c.vx;
+                    c.y += c.vy;
+                    c.vy += 0.03;
+                    c.vx *= 0.985;
+                    c.life -= 0.010;
+                    c.size *= 1.008;
+                    c.rotation += c.rotSpeed;
+                    if (c.life <= 0.02 || c.x < -60 || c.y > H + 60) {
+                        fartClouds.splice(i, 1);
+                    }
+                }
+
+                if (fartFlash > 0) {
+                    fartFlash -= 0.06;
+                    if (fartFlash < 0) fartFlash = 0;
+                }
+            }
+
+            // Отрисовка движущихся облаков
+            function drawClouds() {
+                if (cloudLoaded && !cloudFailed && cloudImage.width > 0) {
+                    // Общая ширина цикла: канвас + запас, чтобы облако успело полностью уйти и войти
+                    const wrapWidth = W + 200;
+                    for (let c of cloudConfigs) {
+                        // Смещение влево от начальной позиции
+                        let x = c.startX - (frameCounter * c.speed);
+                        // Зацикливаем: как только облако ушло за левый край, возвращаем справа
+                        x = ((x % wrapWidth) + wrapWidth) % wrapWidth - 200;
+                        ctx.globalAlpha = c.alpha;
+                        ctx.drawImage(cloudImage, x, c.y, c.w, c.h);
+                    }
+                    ctx.globalAlpha = 1;
+                } else {
+                    // Фолбэк — старые нарисованные облака (тоже двигаются)
+                    const wrapWidth = W + 200;
+                    const fallbackClouds = [
+                        { startX: 70,  y: 90,  r: 35, speed: 0.25 },
+                        { startX: 300, y: 180, r: 40, speed: 0.18 }
+                    ];
+                    for (let c of fallbackClouds) {
+                        let x = c.startX - (frameCounter * c.speed);
+                        x = ((x % wrapWidth) + wrapWidth) % wrapWidth - 200;
+                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                        ctx.beginPath();
+                        ctx.arc(x, c.y, c.r, 0, Math.PI * 2);
+                        ctx.arc(x + 40, c.y - 20, c.r * 0.8, 0, Math.PI * 2);
+                        ctx.arc(x - 25, c.y - 20, c.r * 0.7, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // Отрисовка трубы с учётом типа текстуры
+            function drawPipeWithTexture(x, y, w, h, textureType, isTop) {
+                let tex = null;
+                let texOk = false;
+                if (textureType === 0 && pipeTex1Loaded && !pipeTex1Failed && pipeTexture1.width > 0) {
+                    tex = pipeTexture1;
+                    texOk = true;
+                } else if (textureType === 1 && pipeTex2Loaded && !pipeTex2Failed && pipeTexture2.width > 0) {
+                    tex = pipeTexture2;
+                    texOk = true;
+                }
+
+                if (texOk) {
+                    ctx.save();
+                    ctx.drawImage(tex, x, y, w, h);
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 3;
+                    ctx.shadowBlur = 0;
+                    ctx.strokeRect(x, y, w, h);
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+                    ctx.fillRect(x + 4, y + (isTop ? 0 : 6), 6, h - 12);
+                    ctx.restore();
+                } else {
+                    ctx.fillStyle = PIPE_COLOR;
+                    ctx.shadowColor = '#2d3e1f';
+                    ctx.shadowBlur = 8;
+                    ctx.shadowOffsetY = 3;
+                    ctx.fillRect(x, y, w, h);
+                    ctx.fillStyle = PIPE_CAP_COLOR;
+                    ctx.shadowBlur = 5;
+                    ctx.fillRect(x + 4, y + 4, 8, h - 8);
+                    ctx.strokeStyle = PIPE_BORDER;
+                    ctx.lineWidth = 3;
+                    ctx.shadowBlur = 0;
+                    ctx.strokeRect(x, y, w, h);
+                }
+            }
+
+            function draw() {
+                ctx.clearRect(0, 0, W, H);
+
+                // Фон
+                if (bgLoaded && !bgFailed) {
+                    const imgRatio = bgImage.width / bgImage.height;
+                    const canvasRatio = W / H;
+                    let drawW, drawH, drawX, drawY;
+                    if (imgRatio > canvasRatio) {
+                        drawH = H;
+                        drawW = H * imgRatio;
+                        drawX = (W - drawW) / 2;
+                        drawY = 0;
+                    } else {
+                        drawW = W;
+                        drawH = W / imgRatio;
+                        drawX = 0;
+                        drawY = (H - drawH) / 2;
+                    }
+                    ctx.drawImage(bgImage, drawX, drawY, drawW, drawH);
+
+                    ctx.fillStyle = 'rgba(20, 30, 40, 0.45)';
+                    ctx.fillRect(0, 0, W, H);
+
+                    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+                    skyGrad.addColorStop(0, 'rgba(140, 200, 255, 0.25)');
+                    skyGrad.addColorStop(0.7, 'rgba(140, 200, 255, 0.05)');
+                    skyGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    ctx.fillStyle = skyGrad;
+                    ctx.fillRect(0, 0, W, H);
+                } else {
+                    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+                    skyGrad.addColorStop(0, '#b3e0ff');
+                    skyGrad.addColorStop(0.7, '#d9f0ff');
+                    ctx.fillStyle = skyGrad;
+                    ctx.fillRect(0, 0, W, H);
+                }
+
+                // Движущиеся облака
+                drawClouds();
+
+                // Трубы
+                for (let p of pipes) {
+                    drawPipeWithTexture(p.x, 0, PIPE_WIDTH, p.topHeight, p.textureType, true);
+                    const bottomY = p.topHeight + PIPE_GAP;
+                    const bottomHeight = GROUND_Y - bottomY;
+                    drawPipeWithTexture(p.x, bottomY, PIPE_WIDTH, bottomHeight, p.textureType, false);
+                }
+
+                // Земля
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetY = 0;
+                ctx.fillStyle = '#6b8c42';
+                ctx.fillRect(0, GROUND_Y, W, GROUND_HEIGHT);
+                ctx.fillStyle = '#8aa85a';
+                ctx.fillRect(0, GROUND_Y, W, 12);
+                ctx.fillStyle = '#4e6b2e';
+                for (let i = 0; i < W; i += 30) {
+                    ctx.fillRect(i + (frameCounter % 30), GROUND_Y + 20, 15, 6);
+                }
+                ctx.fillStyle = '#527a2a';
+                for (let i = 0; i < W; i += 20) {
+                    ctx.fillRect(i + (frameCounter % 20) * 0.5, GROUND_Y + 40, 10, 4);
+                }
+
+                // Эффект пердежа
+                for (let c of fartClouds) {
+                    ctx.globalAlpha = c.life * 0.45;
+                    const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.size);
+                    grad.addColorStop(0, 'rgba(160, 140, 60, 0.7)');
+                    grad.addColorStop(0.5, 'rgba(140, 120, 50, 0.4)');
+                    grad.addColorStop(1, 'rgba(120, 100, 40, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.ellipse(c.x, c.y, c.size, c.size * 0.85, c.rotation, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                for (let p of fartParticles) {
+                    ctx.globalAlpha = p.life * 0.85;
+                    ctx.fillStyle = p.color;
+                    ctx.shadowColor = '#e8c880';
+                    ctx.shadowBlur = 18;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * 0.6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+                ctx.shadowBlur = 0;
+                ctx.shadowColor = 'transparent';
+
+                // Свинья
+                ctx.save();
+
+                ctx.fillStyle = 'rgba(0,0,0,0.12)';
+                ctx.beginPath();
+                ctx.ellipse(pig.x, GROUND_Y + 4, 18, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (fartFlash > 0.01) {
+                    const glowGrad = ctx.createRadialGradient(pig.x, pig.y, PIG_EMOJI_SIZE * 0.3, pig.x, pig.y, PIG_EMOJI_SIZE * 1.2);
+                    glowGrad.addColorStop(0, `rgba(180, 255, 120, ${fartFlash * 0.5})`);
+                    glowGrad.addColorStop(1, 'rgba(120, 200, 60, 0)');
+                    ctx.fillStyle = glowGrad;
+                    ctx.beginPath();
+                    ctx.arc(pig.x, pig.y, PIG_EMOJI_SIZE * 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.translate(pig.x, pig.y);
+                ctx.rotate(pig.angle);
+
+                ctx.beginPath();
+                ctx.arc(0, 0, PIG_EMOJI_SIZE * 0.5, 0, Math.PI * 2);
+                ctx.fillStyle = '#FFD9E0';
+                ctx.fill();
+                ctx.strokeStyle = '#E8A8B8';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.shadowBlur = 0;
+                ctx.shadowColor = 'transparent';
+                ctx.shadowOffsetY = 0;
+
+                ctx.font = PIG_EMOJI_SIZE + 'px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🐷', 0, 0);
+
+                ctx.restore();
+
+                // Game Over
+                if (gameOverFlag) {
+                    ctx.shadowBlur = 0;
+                    ctx.shadowOffsetY = 0;
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+                    ctx.fillRect(0, 0, W, H);
+
+                    ctx.font = 'bold 44px Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = '#FFD966';
+                    ctx.shadowColor = '#7A4A1E';
+                    ctx.shadowBlur = 12;
+                    ctx.shadowOffsetY = 6;
+                    ctx.fillText('GAME OVER', W / 2, H / 2 - 40);
+
+                    ctx.font = 'bold 28px Arial, sans-serif';
+                    ctx.fillStyle = '#FFF3D1';
+                    ctx.shadowBlur = 8;
+                    ctx.fillText('Счёт: ' + score, W / 2, H / 2 + 40);
+
+                    ctx.font = '20px Arial, sans-serif';
+                    ctx.fillStyle = '#E0D4B8';
+                    ctx.shadowBlur = 6;
+                    ctx.fillText('Кликни, чтобы пукнуть заново', W / 2, H / 2 + 100);
+                }
+
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetY = 0;
+                ctx.shadowColor = 'transparent';
+            }
+
+            function gameLoop() {
+                update();
+                draw();
+                requestAnimationFrame(gameLoop);
+            }
+
+            function handleFlap(e) {
+                if (e.type === 'keydown') {
+                    if (e.key === ' ' || e.key === 'Space' || e.code === 'Space') {
+                        e.preventDefault();
+                        flap();
+                    }
+                } else {
+                    e.preventDefault();
+                    flap();
+                }
+            }
+
+            canvas.addEventListener('click', handleFlap);
+            window.addEventListener('keydown', (e) => {
+                if (e.key === ' ' || e.key === 'Space' || e.code === 'Space') {
+                    e.preventDefault();
+                    flap();
+                }
+            });
+
+            document.getElementById('restartBtn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                resetGame();
+            });
+
+            const soundToggleBtn = document.getElementById('soundToggle');
+            soundToggleBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEnabled = !soundEnabled;
+                soundToggleBtn.textContent = soundEnabled ? '🔊' : '🔇';
+                soundToggleBtn.classList.toggle('muted', !soundEnabled);
+                if (soundEnabled) {
+                    initAudio();
+                    startMelody();
+                } else {
+                    stopMelody();
+                }
+            });
+
+            resetGame();
+
+            function startOnFirstGesture() {
+                initAudio();
+                startMelody();
+                window.removeEventListener('click', startOnFirstGesture);
+                window.removeEventListener('keydown', startOnFirstGesture);
+            }
+            window.addEventListener('click', startOnFirstGesture);
+            window.addEventListener('keydown', startOnFirstGesture);
+
+            gameLoop();
+
+            window.addEventListener('keyup', (e) => {
+                if (e.key === ' ' || e.key === 'Space' || e.code === 'Space') {
+                    e.preventDefault();
+                }
+            });
+
+        })();
+    </script>
+</body>
+</html>
